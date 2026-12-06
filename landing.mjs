@@ -83,19 +83,23 @@ export function renderLandingHtml(baseUrl, payTo) {
   }
 }</pre>
       <div class="links">
+        <a href="/links">Links &amp; Pricing (/links)</a>
+        <a href="/llms.txt">llms.txt</a>
         <a href="/.well-known/x402.json">x402.json Manifest</a>
+        <a href="/.well-known/glama.json">Glama Claim</a>
         <a href="/openapi.json">OpenAPI 3.0 Spec</a>
         <a href="/health">Health Check</a>
         <a href="https://github.com/zwf5458/prediction-alpha-x402-mcp" target="_blank">GitHub Docs</a>
         <span class="muted">PayTo (Base): <code>${payTo}</code></span>
       </div>
-    </div>
-
-    <div class="card">
-      <h3>Directory Listings</h3>
-      <p class="muted">Official MCP Registry — <a href="https://registry.modelcontextprotocol.io/v0/servers?search=io.github.zwf5458/prediction-alpha-x402-mcp" target="_blank">Listed: io.github.zwf5458/prediction-alpha-x402-mcp</a></p>
-      <p class="muted">Glama — listing pending / 收录申请中 (<a href="https://glama.ai" target="_blank">glama.ai</a>)</p>
-      <p class="muted">Smithery — 自助提交已于 2026-10-31 关闭，现仅策展收录 (<a href="https://smithery.ai" target="_blank">smithery.ai</a>)</p>
+      <div class="links" style="margin-top:8px;">
+        <span class="muted">Directory Listings:</span>
+        <a href="https://glama.ai" target="_blank">Glama (pending)</a>
+        <a href="https://smithery.ai" target="_blank">Smithery (pending)</a>
+        <a href="https://registry.modelcontextprotocol.io" target="_blank">Official MCP Registry (pending)</a>
+        <a href="https://github.com/punkpeye/awesome-mcp-servers/pull/21879" target="_blank">awesome-mcp-servers PR</a>
+        <a href="https://github.com/xpaysh/awesome-x402/pull/2510" target="_blank">awesome-x402 PR</a>
+      </div>
     </div>
   </div>
   <script>

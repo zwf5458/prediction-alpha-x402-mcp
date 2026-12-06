@@ -1,5 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   PAY_TO,
   BASE_USDC_ASSET,
@@ -22,23 +24,7 @@ import { renderLandingHtml } from './landing.mjs';
 
 const PORT = Number(process.env.PORT || 8100);
 const HOST = process.env.IP || '0.0.0.0';
-
-const FREE_ENDPOINTS = {
-  '/api/v1/search': {
-    toolName: 'search_prediction_markets',
-    title: 'Search Prediction Markets (Free)',
-    description: 'FREE: Search live Polymarket & Kalshi markets by keyword, returning current probabilities, liquidity, and slugs.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'Optional keyword (e.g. Fed, Bitcoin, Election)' },
-        limit: { type: 'number', description: 'Max results per platform (1-25, default 10)' },
-      },
-      additionalProperties: false,
-    },
-    handler: (params) => searchPredictionMarkets(params),
-  },
-};
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const FREE_ENDPOINTS = {
   '/api/v1/search': {
@@ -224,6 +210,40 @@ function queryToParams(searchParams) {
   return out;
 }
 
+function buildLlmsTxt() {
+  const freeLines = Object.entries(FREE_ENDPOINTS)
+    .map(([p, s]) => `- GET ${PUBLIC_BASE_URL}${p} (FREE): ${s.description}`)
+    .join('\n');
+  const paidLines = Object.entries(PAID_ENDPOINTS)
+    .map(([p, s]) => `- GET ${PUBLIC_BASE_URL}${p} (${s.priceUsd} USDC on Base): ${s.description}`)
+    .join('\n');
+  return [
+    '# Prediction Alpha x402 API & MCP',
+    '',
+    '> Real-time Polymarket smart money, Kalshi cross-platform arbitrage & perpetual funding-rate alpha for AI agents via HTTP 402 (x402 v2) on Base Mainnet USDC (eip155:8453) and Streamable HTTP MCP.',
+    '',
+    '## Discovery & Specs',
+    `- Web Console: ${PUBLIC_BASE_URL}/`,
+    `- MCP Endpoint (Streamable HTTP POST): ${PUBLIC_BASE_URL}/mcp`,
+    `- x402 Manifest: ${PUBLIC_BASE_URL}/.well-known/x402.json`,
+    `- OpenAPI 3.0 Spec: ${PUBLIC_BASE_URL}/openapi.json`,
+    `- Source & Docs: https://github.com/zwf5458/prediction-alpha-x402-mcp`,
+    '',
+    '## Free Endpoints',
+    freeLines,
+    '',
+    '## Paid Endpoints (x402 Base Mainnet USDC)',
+    paidLines,
+    '',
+    '## Payment Settlement',
+    `- Network: eip155:8453 (Base Mainnet)`,
+    `- Asset: ${BASE_USDC_ASSET} (USDC)`,
+    `- PayTo: ${PAY_TO}`,
+    `- Facilitators: ${FACILITATORS.join(', ')}`,
+    '',
+  ].join('\n');
+}
+
 function buildDiscoveryManifest() {
   return {
     name: 'Prediction Alpha x402 API & MCP',
@@ -383,10 +403,14 @@ const server = http.createServer(async (req, res) => {
     }
     return sendJson(res, 200, buildDiscoveryManifest());
   }
+  if (pathname === '/llms.txt' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+    return res.end(buildLlmsTxt());
+  }
   if (pathname === '/.well-known/x402.json') return sendJson(res, 200, buildDiscoveryManifest());
   if (pathname === '/.well-known/glama.json' && req.method === 'GET') {
     try {
-      const raw = fs.readFileSync(new URL('./glama.json', import.meta.url), 'utf8');
+      const raw = fs.readFileSync(path.join(__dirname, 'glama.json'), 'utf8');
       return sendJson(res, 200, JSON.parse(raw));
     } catch {
       return sendJson(res, 200, {
@@ -394,6 +418,9 @@ const server = http.createServer(async (req, res) => {
         maintainers: ['zwf5458'],
       });
     }
+  }
+  if (pathname === '/links' && req.method === 'GET') {
+    return sendHtml(res, 200, renderLandingHtml(PUBLIC_BASE_URL, PAY_TO));
   }
   if (pathname === '/openapi.json') return sendJson(res, 200, buildOpenApiSpec());
   if (pathname === '/health') {
