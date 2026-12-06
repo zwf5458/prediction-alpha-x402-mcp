@@ -37,12 +37,8 @@ export function buildPaymentRequirements({ resourcePath, description, atomicUsdc
     network: 'eip155:8453',
     asset: BASE_USDC_ASSET,
     amount: String(atomicUsdc),
-    maxAmountRequired: String(atomicUsdc),
     payTo: PAY_TO,
     maxTimeoutSeconds: 300,
-    resource: fullUrl,
-    description,
-    mimeType,
     extra: { name: 'USD Coin', version: '2', decimals: 6 },
   };
   const reqV1 = {
@@ -92,9 +88,14 @@ async function callFacilitator(action, bodyObj) {
       } catch {
         json = { raw: text.slice(0, 200) };
       }
-      if (res.ok) return { ok: true, facilitator: base, data: json };
-      lastErr = `${base}/${action} HTTP ${res.status}: ${text.slice(0, 160)}`;
+      const fromAddr = bodyObj?.paymentPayload?.payload?.authorization?.from || '';
+      console.log(`[x402:${action}] ${base} HTTP ${res.status} from=${fromAddr} resp=${text.slice(0, 240)}`);
+      if (res.ok && !(action === 'verify' && json?.isValid === false) && !(action === 'settle' && json?.success === false)) {
+        return { ok: true, facilitator: base, data: json };
+      }
+      lastErr = `${base}/${action} HTTP ${res.status}: ${json?.invalidReason || json?.errorReason || text.slice(0, 160)}`;
     } catch (err) {
+      console.log(`[x402:${action}] ${base} ERR=${err.message}`);
       lastErr = `${base}/${action} ${err.message}`;
     }
   }
