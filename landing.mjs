@@ -46,6 +46,22 @@ export function renderLandingHtml(baseUrl, payTo) {
       <pre id="out">Click "Search" to query live markets...</pre>
     </div>
 
+    <div class="card" style="margin-top:14px;">
+      <h3>Pay-Per-Call Live Test — MetaMask x402 (Zero Gas) <span class="price">$0.005–$0.01 USDC</span></h3>
+      <p class="muted">Sign an EIP-3009 USDC authorization directly in MetaMask (private key never leaves your wallet, 0 Base ETH gas needed):</p>
+      <div class="try-box">
+        <select id="paidEp" style="flex:1;background:#090d14;border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:8px;font-size:14px;">
+          <option value="/api/v1/smart-money">/api/v1/smart-money ($0.005 USDC)</option>
+          <option value="/api/v1/funding-arb?min_apr=10">/api/v1/funding-arb ($0.005 USDC)</option>
+          <option value="/api/v1/analyze?query=Fed">/api/v1/analyze?query=Fed ($0.005 USDC)</option>
+          <option value="/api/v1/market-pulse">/api/v1/market-pulse ($0.005 USDC)</option>
+          <option value="/api/v1/arbitrage">/api/v1/arbitrage ($0.01 USDC)</option>
+        </select>
+        <button onclick="runPaidCall()" style="background:var(--blue);color:#082f49;">Connect MetaMask &amp; Pay</button>
+      </div>
+      <pre id="paidOut">Connect a Base wallet holding native USDC (≥$0.01) to test real x402 settlement...</pre>
+    </div>
+
     <div class="grid">
       <div class="card">
         <h3>search_prediction_markets <span class="price free">FREE</span></h3>
@@ -113,6 +129,104 @@ export function renderLandingHtml(baseUrl, payTo) {
         out.textContent = JSON.stringify(d, null, 2);
       } catch (e) {
         out.textContent = 'Error: ' + e.message;
+      }
+    }
+
+    async function runPaidCall() {
+      const ep = document.getElementById('paidEp').value;
+      const out = document.getElementById('paidOut');
+      if (!window.ethereum) {
+        out.textContent = 'MetaMask not detected. Please open in a browser with MetaMask installed.';
+        return;
+      }
+      try {
+        out.textContent = '1/4 Connecting MetaMask...';
+        const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+        const from = accounts[0];
+        try {
+          await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x2105' }] });
+        } catch (swErr) {
+          out.textContent = 'Please switch MetaMask network to Base Mainnet (Chain ID 8453) and retry.';
+          return;
+        }
+
+        out.textContent = '2/4 Fetching HTTP 402 invoice from ' + ep + '...';
+        const r1 = await fetch(ep);
+        if (r1.status !== 402) {
+          out.textContent = 'Unexpected status: HTTP ' + r1.status;
+          return;
+        }
+        const reqHdr = r1.headers.get('payment-required');
+        const payReq = reqHdr ? JSON.parse(atob(reqHdr)) : await r1.json();
+        const accepted = (payReq.accepts || []).find((a) => a.network === 'eip155:8453') || payReq.accepts[0];
+        const valueStr = String(accepted.amount || accepted.maxAmountRequired);
+        const nowSec = Math.floor(Date.now() / 1000);
+        const rand = new Uint8Array(32);
+        crypto.getRandomValues(rand);
+        const nonce = '0x' + Array.from(rand).map((b) => b.toString(16).padStart(2, '0')).join('');
+
+        const authorization = {
+          from,
+          to: accepted.payTo,
+          value: valueStr,
+          validAfter: '0',
+          validBefore: String(nowSec + 300),
+          nonce,
+        };
+        const typedData = {
+          types: {
+            EIP712Domain: [
+              { name: 'name', type: 'string' },
+              { name: 'version', type: 'string' },
+              { name: 'chainId', type: 'uint256' },
+              { name: 'verifyingContract', type: 'address' },
+            ],
+            TransferWithAuthorization: [
+              { name: 'from', type: 'address' },
+              { name: 'to', type: 'address' },
+              { name: 'value', type: 'uint256' },
+              { name: 'validAfter', type: 'uint256' },
+              { name: 'validBefore', type: 'uint256' },
+              { name: 'nonce', type: 'bytes32' },
+            ],
+          },
+          primaryType: 'TransferWithAuthorization',
+          domain: {
+            name: (accepted.extra && accepted.extra.name) || 'USD Coin',
+            version: (accepted.extra && accepted.extra.version) || '2',
+            chainId: 8453,
+            verifyingContract: accepted.asset,
+          },
+          message: authorization,
+        };
+
+        out.textContent = '3/4 Please sign EIP-3009 USDC authorization ($' + (Number(valueStr) / 1e6).toFixed(4) + ') in MetaMask...';
+        const signature = await window.ethereum.request({
+          method: 'eth_signTypedData_v4',
+          params: [from, JSON.stringify(typedData)],
+        });
+
+        const payload = {
+          x402Version: 2,
+          scheme: 'exact',
+          network: 'eip155:8453',
+          accepted,
+          payload: { signature, authorization },
+        };
+        const sigHeader = btoa(JSON.stringify(payload));
+
+        out.textContent = '4/4 Settling USDC on Base via Facilitator & fetching live data...';
+        const r2 = await fetch(ep, { headers: { 'PAYMENT-SIGNATURE': sigHeader } });
+        const text = await r2.text();
+        const respHdr = r2.headers.get('payment-response');
+        const settlement = respHdr ? JSON.parse(atob(respHdr)) : null;
+        if (!r2.ok) {
+          out.textContent = 'Settlement failed (HTTP ' + r2.status + '):\n' + text;
+          return;
+        }
+        out.textContent = JSON.stringify({ settlement, data: JSON.parse(text) }, null, 2);
+      } catch (e) {
+        out.textContent = 'Cancelled / Error: ' + (e.message || e);
       }
     }
   </script>
