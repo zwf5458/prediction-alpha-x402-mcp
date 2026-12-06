@@ -131,39 +131,35 @@ function notifyTelegramSale(info) {
   }
 }
 
-export async function verifyAndSettleX402(req, spec) {
+function make402(paymentReqObj, errorMsg = null) {
+  const body = errorMsg ? { ...paymentReqObj, error: errorMsg } : paymentReqObj;
+  return {
+    ok: false,
+    paid: false,
+    statusCode: 402,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(paymentReqObj)).toString('base64'),
+      'Access-Control-Expose-Headers': 'PAYMENT-REQUIRED, PAYMENT-RESPONSE',
+    },
+    body,
+  };
+}
+
+export async function verifyX402(req, spec) {
   const paymentReqObj = buildPaymentRequirements(spec);
   const rawHeader =
     req.headers['payment-signature'] ||
     req.headers['x-payment'] ||
     req.headers['x-402-payment'];
 
-  if (!rawHeader) {
-    return {
-      paid: false,
-      statusCode: 402,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(paymentReqObj)).toString('base64'),
-        'Access-Control-Expose-Headers': 'PAYMENT-REQUIRED, PAYMENT-RESPONSE',
-      },
-      body: paymentReqObj,
-    };
-  }
+  if (!rawHeader) return make402(paymentReqObj);
 
   let paymentPayload;
   try {
     paymentPayload = decodePaymentHeader(rawHeader);
   } catch (err) {
-    return {
-      paid: false,
-      statusCode: 402,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(paymentReqObj)).toString('base64'),
-      },
-      body: { ...paymentReqObj, error: `Invalid payment header: ${err.message}` },
-    };
+    return make402(paymentReqObj, `Invalid payment header: ${err.message}`);
   }
 
   const version = Number(paymentPayload?.x402Version || 2);
@@ -176,34 +172,17 @@ export async function verifyAndSettleX402(req, spec) {
 
   const vRes = await callFacilitator('verify', verifyBody);
   if (!vRes.ok || !vRes.data?.isValid) {
-    return {
-      paid: false,
-      statusCode: 402,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(paymentReqObj)).toString('base64'),
-      },
-      body: {
-        ...paymentReqObj,
-        error: vRes.data?.invalidReason || vRes.error || 'Payment verification failed',
-      },
-    };
+    return make402(paymentReqObj, vRes.data?.invalidReason || vRes.error || 'Payment verification failed');
   }
 
+  return { ok: true, paymentReqObj, verifyBody, chosenReq, spec };
+}
+
+export async function settleX402(verified) {
+  const { paymentReqObj, verifyBody, chosenReq, spec } = verified;
   const sRes = await callFacilitator('settle', verifyBody);
   if (!sRes.ok || sRes.data?.success === false) {
-    return {
-      paid: false,
-      statusCode: 402,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'PAYMENT-REQUIRED': Buffer.from(JSON.stringify(paymentReqObj)).toString('base64'),
-      },
-      body: {
-        ...paymentReqObj,
-        error: sRes.data?.errorReason || sRes.error || 'Payment settlement failed',
-      },
-    };
+    return make402(paymentReqObj, sRes.data?.errorReason || sRes.error || 'Payment settlement failed');
   }
 
   const settlement = {
@@ -217,8 +196,15 @@ export async function verifyAndSettleX402(req, spec) {
   notifyTelegramSale({ ...settlement, resourcePath: spec.resourcePath, atomicUsdc: spec.atomicUsdc });
 
   return {
+    ok: true,
     paid: true,
     settlement,
     responseHeader: Buffer.from(JSON.stringify(settlement)).toString('base64'),
   };
+}
+
+export async function verifyAndSettleX402(req, spec) {
+  const v = await verifyX402(req, spec);
+  if (!v.ok) return v;
+  return settleX402(v);
 }
