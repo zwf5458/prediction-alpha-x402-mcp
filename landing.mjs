@@ -221,7 +221,7 @@ export function renderLandingHtml(baseUrl, payTo) {
         const respHdr = r2.headers.get('payment-response');
         const settlement = respHdr ? JSON.parse(atob(respHdr)) : null;
         if (!r2.ok) {
-          out.textContent = 'Settlement failed (HTTP ' + r2.status + '):\n' + text;
+          out.textContent = 'Settlement failed (HTTP ' + r2.status + '): ' + text;
           return;
         }
         out.textContent = JSON.stringify({ settlement, data: JSON.parse(text) }, null, 2);
