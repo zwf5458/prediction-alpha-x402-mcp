@@ -40,6 +40,23 @@ const FREE_ENDPOINTS = {
   },
 };
 
+const FREE_ENDPOINTS = {
+  '/api/v1/search': {
+    toolName: 'search_prediction_markets',
+    title: 'Search Prediction Markets (Free)',
+    description: 'FREE: Search live Polymarket & Kalshi markets by keyword, returning current probabilities, liquidity, and slugs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Optional keyword (e.g. Fed, Bitcoin, Election)' },
+        limit: { type: 'number', description: 'Max results per platform (1-25, default 10)' },
+      },
+      additionalProperties: false,
+    },
+    handler: (params) => searchPredictionMarkets(params),
+  },
+};
+
 const PAID_ENDPOINTS = {
   '/api/v1/analyze': {
     toolName: 'analyze_market',
@@ -372,7 +389,10 @@ const server = http.createServer(async (req, res) => {
       const raw = fs.readFileSync(new URL('./glama.json', import.meta.url), 'utf8');
       return sendJson(res, 200, JSON.parse(raw));
     } catch {
-      return sendJson(res, 404, { error: 'Not Found' });
+      return sendJson(res, 200, {
+        $schema: 'https://glama.ai/mcp/schemas/connector.json',
+        maintainers: ['zwf5458'],
+      });
     }
   }
   if (pathname === '/openapi.json') return sendJson(res, 200, buildOpenApiSpec());
