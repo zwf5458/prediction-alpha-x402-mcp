@@ -1,0 +1,1 @@
+{"license":"MIT","main":"server.mjs","name":"prediction-alpha-x402-mcp","scripts":{"start":"node server.mjs"},"type":"module","version":"1.0.0"}
